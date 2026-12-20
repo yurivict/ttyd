@@ -6,7 +6,7 @@ Install [Yarn](https://yarnpkg.com/getting-started/install), and run: `yarn inst
 
 ## Development
 
-1. Start ttyd: `ttyd bash`
+1. Start ttyd: `ttyd -W bash`
 2. Start the dev server: `yarn run start`
 
 ## Publish

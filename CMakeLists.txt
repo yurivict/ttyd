@@ -57,6 +57,7 @@ endif()
 
 find_package(ZLIB REQUIRED)
 find_package(Libwebsockets 3.2.0 REQUIRED)
+find_package(Threads REQUIRED)
 
 set(INCLUDE_DIRS ${ZLIB_INCLUDE_DIR} ${LIBWEBSOCKETS_INCLUDE_DIRS} ${JSON-C_INCLUDE_DIRS} ${LIBUV_INCLUDE_DIRS})
 if(MSVC)
@@ -106,6 +107,7 @@ else()
         list(APPEND LINK_LIBS util)
     endif()
 endif()
+list(APPEND LINK_LIBS Threads::Threads)
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
 target_include_directories(${PROJECT_NAME} PUBLIC ${INCLUDE_DIRS})

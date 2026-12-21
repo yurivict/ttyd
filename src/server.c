@@ -21,7 +21,7 @@
 volatile bool force_exit = false;
 struct lws_context *context;
 struct server *server;
-struct endpoints endpoints = {"/ws", "/", "/token", ""};
+struct endpoints endpoints = {"/ws", "/", "/token", "", "/custom-js"};
 
 extern int callback_http(struct lws *wsi, enum lws_callback_reasons reason, void *user, void *in, size_t len);
 extern int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user, void *in, size_t len);
@@ -62,6 +62,7 @@ static const struct option options[] = {{"port", required_argument, NULL, 'p'},
                                         {"signal", required_argument, NULL, 's'},
                                         {"cwd", required_argument, NULL, 'w'},
                                         {"index", required_argument, NULL, 'I'},
+                                        {"custom-js", required_argument, NULL, 'J'},
                                         {"base-path", required_argument, NULL, 'b'},
 #if LWS_LIBRARY_VERSION_NUMBER >= 4000000
                                         {"ping-interval", required_argument, NULL, 'P'},
@@ -85,7 +86,7 @@ static const struct option options[] = {{"port", required_argument, NULL, 'p'},
                                         {"version", no_argument, NULL, 'v'},
                                         {"help", no_argument, NULL, 'h'},
                                         {NULL, 0, 0, 0}};
-static const char *opt_string = "p:i:U:c:H:u:g:s:w:I:b:P:f:6aSC:K:A:Wt:T:Om:oqBd:vh";
+static const char *opt_string = "p:i:U:c:H:u:g:s:w:I:J:b:P:f:6aSC:K:A:Wt:T:Om:oqBd:vh";
 
 static void print_help() {
   // clang-format off
@@ -114,6 +115,7 @@ static void print_help() {
           "    -q, --exit-no-conn      Exit on all clients disconnection\n"
           "    -B, --browser           Open terminal with the default system browser\n"
           "    -I, --index             Custom index.html path\n"
+          "    -J, --custom-js         Custom JavaScript path\n"
           "    -b, --base-path         Expected base path for requests coming from a reverse proxy (eg: /mounted/here, max length: 128)\n"
 #if LWS_LIBRARY_VERSION_NUMBER >= 4000000
           "    -P, --ping-interval     Websocket ping interval(sec) (default: 5)\n"
@@ -157,6 +159,7 @@ static void print_config() {
   if (server->once) lwsl_notice("  once: true\n");
   if (server->exit_no_conn) lwsl_notice("  exit_no_conn: true\n");
   if (server->index != NULL) lwsl_notice("  custom index.html: %s\n", server->index);
+  if (server->custom_js != NULL) lwsl_notice("  custom js: %s\n", server->custom_js);
   if (server->cwd != NULL) lwsl_notice("  working directory: %s\n", server->cwd);
   if (!server->writable) lwsl_warn("The --writable option is not set, will start in readonly mode\n");
 }
@@ -209,6 +212,7 @@ static void server_free(struct server *ts) {
   if (ts->credential != NULL) free(ts->credential);
   if (ts->auth_header != NULL) free(ts->auth_header);
   if (ts->index != NULL) free(ts->index);
+  if (ts->custom_js != NULL) free(ts->custom_js);
   if (ts->cwd != NULL) free(ts->cwd);
   free(ts->command);
   free(ts->prefs_json);
@@ -444,6 +448,34 @@ int main(int argc, char **argv) {
           return -1;
         }
         break;
+      case 'J': {
+        char *path;
+        if (!strncmp(optarg, "~/", 2)) {
+          const char *home = getenv("HOME");
+          size_t js_len = strlen(home) + strlen(optarg) + 1;
+          path = malloc(js_len);
+          snprintf(path, js_len, "%s%s", home, optarg + 1);
+        } else {
+          path = strdup(optarg);
+        }
+        struct stat cst;
+        if (stat(path, &cst) == -1) {
+          fprintf(stderr, "ttyd: can not stat custom js file: %s, error: %s\n", path, strerror(errno));
+          free(path);
+          return -1;
+        }
+        if (!S_ISREG(cst.st_mode)) {
+          fprintf(stderr, "ttyd: invalid custom js file: %s, not a regular file\n", path);
+          free(path);
+          return -1;
+        }
+        if (access(path, R_OK) != 0) {
+          fprintf(stderr, "ttyd: can not read custom js file: %s, error: %s\n", path, strerror(errno));
+          free(path);
+          return -1;
+        }
+        server->custom_js = path;
+      } break;
       case 'b': {
         char path[128];
         strncpy(path, optarg, 128);
@@ -453,7 +485,7 @@ int main(int argc, char **argv) {
 #define sc(f)                                  \
   strncpy(path + len, endpoints.f, 128 - len); \
   endpoints.f = strdup(path);
-        sc(ws) sc(index) sc(token) sc(parent)
+        sc(ws) sc(index) sc(token) sc(parent) sc(custom_js)
 #undef sc
       } break;
 #if LWS_LIBRARY_VERSION_NUMBER >= 4000000

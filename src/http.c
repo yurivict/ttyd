@@ -130,6 +130,23 @@ int callback_http(struct lws *wsi, enum lws_callback_reasons reason, void *user,
         break;
       }
 
+      if (strcmp(pss->path, endpoints.custom_js) == 0) {
+        const char *content_type = "application/javascript;charset=utf-8";
+        if (server->custom_js != NULL) {
+          int n = lws_serve_http_file(wsi, server->custom_js, content_type, NULL, 0);
+          if (n < 0 || (n > 0 && lws_http_transaction_completed(wsi))) return 1;
+          break;
+        } else {
+          if (lws_add_http_header_status(wsi, HTTP_STATUS_OK, &p, end) ||
+              lws_add_http_header_by_token(wsi, WSI_TOKEN_HTTP_CONTENT_TYPE, (unsigned char *)content_type,
+                                           (int)strlen(content_type), &p, end) ||
+              lws_add_http_header_content_length(wsi, 0, &p, end) || lws_finalize_http_header(wsi, &p, end) ||
+              lws_write(wsi, buffer + LWS_PRE, p - (buffer + LWS_PRE), LWS_WRITE_HTTP_HEADERS) < 0)
+            return 1;
+        }
+        goto try_to_reuse;
+      }
+
       // redirects `/base-path` to `/base-path/`
       if (strcmp(pss->path, endpoints.parent) == 0) {
         if (lws_add_http_header_status(wsi, HTTP_STATUS_FOUND, &p, end) ||
